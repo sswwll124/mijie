@@ -28,6 +28,35 @@ st.markdown("""
         color: #e0c3fc;
     }
 
+    /* 锁死整个页面背景，防止边缘露白 */
+    html, body, [data-testid="stAppViewContainer"], .stApp {
+        background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%) !important;
+    }
+
+    /* 彻底隐藏 Streamlit 顶部默认白条/Header */
+    header[data-testid="stHeader"] {
+        display: none !important;
+        height: 0 !important;
+        background: transparent !important;
+    }
+
+    [data-testid="stToolbar"] {
+        display: none !important;
+    }
+
+    footer {
+        display: none !important;
+    }
+
+    #MainMenu {
+        visibility: hidden;
+    }
+
+    /* 减少顶部多余留白 */
+    .block-container {
+        padding-top: 1.5rem !important;
+    }
+
     h1 {
         color: #ffffff !important;
         text-shadow: 0 0 10px #9b59b6, 0 0 20px #8e44ad, 0 0 40px #8e44ad;
@@ -76,6 +105,11 @@ st.markdown("""
         box-shadow: 0 0 15px #9b59b6;
         border: none;
     }
+
+    /* 修复深色背景下输入框标签看不清 */
+    label, .stTextInput label, [data-testid="stWidgetLabel"] p {
+        color: #e0c3fc !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -111,7 +145,7 @@ DAILY_QUESTION_LIMIT = get_int_config("DAILY_QUESTION_LIMIT", 5)
 DAILY_IMAGE_LIMIT = get_int_config("DAILY_IMAGE_LIMIT", 1)
 DAILY_TOKEN_LIMIT = get_int_config("DAILY_TOKEN_LIMIT", 15000)
 
-# 全站每日额度（默认保守，可在线上 Secrets 调）
+# 全站每日额度
 GLOBAL_DAILY_QUESTION_LIMIT = get_int_config("GLOBAL_DAILY_QUESTION_LIMIT", 50)
 GLOBAL_DAILY_IMAGE_LIMIT = get_int_config("GLOBAL_DAILY_IMAGE_LIMIT", 10)
 GLOBAL_DAILY_TOKEN_LIMIT = get_int_config("GLOBAL_DAILY_TOKEN_LIMIT", 60000)
@@ -171,7 +205,7 @@ def reset_global_if_needed(gs):
 def get_online_registry():
     return {
         "lock": threading.Lock(),
-        "users": {}  # visitor_id -> last_seen_timestamp
+        "users": {}
     }
 
 
@@ -185,7 +219,6 @@ def check_and_register_online():
     vid = st.session_state.visitor_id
 
     with registry["lock"]:
-        # 清理超时未活动用户
         expired = [
             k for k, ts in registry["users"].items()
             if now - ts > ONLINE_TIMEOUT_SECONDS
@@ -193,12 +226,10 @@ def check_and_register_online():
         for k in expired:
             registry["users"].pop(k, None)
 
-        # 已在名单，刷新在线时间
         if vid in registry["users"]:
             registry["users"][vid] = now
             return True, len(registry["users"])
 
-        # 新用户，检查是否满员
         if len(registry["users"]) >= MAX_ONLINE_USERS:
             return False, len(registry["users"])
 
@@ -566,7 +597,6 @@ def render_chat():
                 image_info = f"图片处理失败：{e}"
                 image_failed = True
 
-        # ===== 根据图片识别情况决定是否调用百炼 =====
         if image_failed:
             answer = "图片识别失败，请重新拍摄更清晰的图片，或改用文字提问。"
             st.markdown("**弥界解答：**")
@@ -593,7 +623,6 @@ def render_chat():
             gs["total_questions"] += 1
             gs["total_tokens"] += total_tokens_this_turn
 
-    # ===== 合并保存，rerun 后图片识别结果也能保留 =====
     assistant_content = ""
     if image_info:
         assistant_content += f"**图片识别结果：**\n\n{image_info}\n\n---\n\n"
@@ -613,7 +642,6 @@ if not APP_ENABLED:
     st.warning("非常抱歉，今日全站额度已用完，感谢你对弥界的支持，请明天再来。")
     st.stop()
 
-# ===== 在线人数限制 =====
 online_ok, current_online = check_and_register_online()
 
 if not online_ok:
